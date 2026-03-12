@@ -1,0 +1,133 @@
+﻿@page "/customers/{Id:int}/edit"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Customers.Commands.UpdateCustomer
+@using HotelBooking.Application.Features.Customers.Queries.GetCustomerById
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Edit Customer</h2>
+        <a href="/customers/@Id" class="btn btn-secondary">Back to Detail</a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+                @if (errorMessage is not null)
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+                @if (successMessage is not null)
+                {
+                    <div class="alert alert-success">@successMessage</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">First Name</label>
+                    <input type="text" class="form-control"
+                           @bind="command.FirstName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Last Name</label>
+                    <input type="text" class="form-control"
+                           @bind="command.LastName" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Email</label>
+                    <input type="email" class="form-control"
+                           value="@email" disabled />
+                    <small class="text-muted">Email cannot be changed.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Phone</label>
+                    <input type="text" class="form-control"
+                           @bind="command.Phone" />
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button class="btn btn-warning"
+                            @onclick="HandleSubmit"
+                            disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        Save Changes
+                    </button>
+                    <a href="/customers/@Id" class="btn btn-secondary">Cancel</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private UpdateCustomerCommand command = new();
+    private string email = string.Empty;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var customer = await Sender.Send(
+                new GetCustomerByIdQuery { CustomerId = Id });
+
+            command.Id = customer.Id;
+            command.FirstName = customer.FirstName;
+            command.LastName = customer.LastName;
+            command.Phone = customer.Phone;
+            email = customer.Email;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+        successMessage = null;
+
+        if (string.IsNullOrWhiteSpace(command.FirstName) ||
+            string.IsNullOrWhiteSpace(command.LastName))
+        {
+            errorMessage = "First name and last name are required.";
+            return;
+        }
+
+        try
+        {
+            isSubmitting = true;
+            await Sender.Send(command);
+            successMessage = "Customer updated successfully.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

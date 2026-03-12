@@ -1,0 +1,113 @@
+﻿@page "/hotels/{HotelId:int}/rooms/create"
+@using HotelBooking.Application.Features.HotelRooms.Commands.CreateHotelRoom
+@using HotelBooking.Domain.Enums
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Add Room</h2>
+        <a href="/hotels/@HotelId" class="btn btn-secondary">Back to Hotel</a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (errorMessage is not null)
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Room Number</label>
+                <input type="text" class="form-control"
+                       @bind="command.RoomNumber"
+                       placeholder="e.g. 101, 202A" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Room Type</label>
+                <select class="form-select" @bind="command.RoomType">
+                    <option value="@RoomType.Single">Single</option>
+                    <option value="@RoomType.Double">Double</option>
+                    <option value="@RoomType.Suite">Suite</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Capacity (persons)</label>
+                <input type="number" class="form-control"
+                       @bind="command.Capacity"
+                       min="1" max="10" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Price per Night (€)</label>
+                <input type="number" class="form-control"
+                       @bind="command.PricePerNight"
+                       min="0" step="0.01" />
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button class="btn btn-success"
+                        @onclick="HandleSubmit"
+                        disabled="@isSubmitting">
+                    @if (isSubmitting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    Add Room
+                </button>
+                <a href="/hotels/@HotelId" class="btn btn-secondary">Cancel</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int HotelId { get; set; }
+
+    private CreateHotelRoomCommand command = new() { Capacity = 2, PricePerNight = 100 };
+    private bool isSubmitting = false;
+    private string? errorMessage;
+
+    protected override void OnInitialized()
+    {
+        command.HotelId = HotelId;
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(command.RoomNumber))
+        {
+            errorMessage = "Room number is required.";
+            return;
+        }
+
+        if (command.Capacity < 1)
+        {
+            errorMessage = "Capacity must be at least 1.";
+            return;
+        }
+
+        if (command.PricePerNight <= 0)
+        {
+            errorMessage = "Price per night must be greater than 0.";
+            return;
+        }
+
+        try
+        {
+            isSubmitting = true;
+            await Sender.Send(command);
+            Nav.NavigateTo($"/hotels/{HotelId}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

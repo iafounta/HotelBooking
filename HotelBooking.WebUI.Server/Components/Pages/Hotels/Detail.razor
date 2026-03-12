@@ -1,0 +1,149 @@
+﻿@page "/hotels/{Id:int}"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Hotels.Queries.GetHotelById
+@using HotelBooking.Application.Features.HotelRooms.Queries.GetRoomsByHotel
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (errorMessage is not null)
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else if (hotel is not null)
+    {
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>@hotel.Name</h2>
+            <div>
+                <a href="/hotels/@hotel.Id/rooms/create"
+                   class="btn btn-success me-2">+ Add Room</a>
+                <a href="/hotels/@hotel.Id/edit"
+                   class="btn btn-warning me-2">Edit</a>
+                <a href="/hotels"
+                   class="btn btn-secondary">Back to List</a>
+            </div>
+        </div>
+
+        <!-- Hotel info card -->
+        <div class="card shadow-sm mb-4">
+            <div class="card-header bg-dark text-white">
+                <h5 class="mb-0">Hotel Information</h5>
+            </div>
+            <div class="card-body">
+                <div class="row mb-2">
+                    <div class="col-md-3 fw-bold">Name</div>
+                    <div class="col-md-9">@hotel.Name</div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-md-3 fw-bold">City</div>
+                    <div class="col-md-9">@hotel.City</div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-md-3 fw-bold">Country</div>
+                    <div class="col-md-9">@hotel.Country</div>
+                </div>
+                <div class="row mb-2">
+                    <div class="col-md-3 fw-bold">Star Rating</div>
+                    <div class="col-md-9">@RenderStars(hotel.StarRating)</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rooms -->
+        <div class="card shadow-sm">
+            <div class="card-header bg-dark text-white d-flex justify-content-between">
+                <h5 class="mb-0">Rooms</h5>
+                <span class="badge bg-secondary">@(rooms?.Count ?? 0) rooms</span>
+            </div>
+            <div class="card-body p-0">
+                @if (rooms is null || rooms.Count == 0)
+                {
+                    <div class="p-3">
+                        <div class="alert alert-info mb-0">
+                            No rooms yet.
+                            <a href="/hotels/@hotel.Id/rooms/create">Add the first room.</a>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Room No.</th>
+                                <th>Type</th>
+                                <th>Capacity</th>
+                                <th>Price/Night</th>
+                                <th>Available</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var room in rooms)
+                            {
+                                <tr>
+                                    <td>@room.RoomNumber</td>
+                                    <td>@room.RoomType</td>
+                                    <td>@room.Capacity</td>
+                                    <td>€@room.PricePerNight.ToString("0.00")</td>
+                                    <td>
+                                        @if (room.IsAvailable)
+                                        {
+                                            <span class="badge bg-success">Yes</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-danger">No</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <a href="/hotels/@hotel.Id/rooms/@room.Id/edit"
+                                           class="btn btn-sm btn-warning">Edit</a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private HotelDto? hotel;
+    private IReadOnlyList<HotelRoomDto>? rooms;
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            hotel = await Sender.Send(new GetHotelByIdQuery { HotelId = Id });
+            rooms = await Sender.Send(new GetRoomsByHotelQuery { HotelId = Id });
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private string RenderStars(int count)
+    {
+        return string.Concat(Enumerable.Repeat("⭐", count));
+    }
+}

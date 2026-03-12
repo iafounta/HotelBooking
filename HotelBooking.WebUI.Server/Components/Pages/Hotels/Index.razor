@@ -1,0 +1,185 @@
+﻿@page "/hotels"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Hotels.Queries.GetAllHotels
+@using HotelBooking.Application.Features.Hotels.Queries.GetHotelsByCity
+@using HotelBooking.Application.Features.Hotels.Commands.DeleteHotel
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>🏨 Hotels</h2>
+        <a href="/hotels/create" class="btn btn-primary">+ New Hotel</a>
+    </div>
+
+    <!-- Search by city -->
+    <div class="input-group mb-4">
+        <input type="text"
+               class="form-control"
+               placeholder="Search by city..."
+               @bind="searchCity"
+               @bind:event="oninput"
+               @onkeyup="HandleSearch" />
+        <button class="btn btn-outline-secondary" @onclick="ClearSearch">Clear</button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Loading hotels...</p>
+        </div>
+    }
+    else if (hotels is not null && hotels.Count == 0)
+    {
+        <div class="alert alert-info">No hotels found.</div>
+    }
+    else if (hotels is not null)
+    {
+        <table class="table table-hover table-bordered">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>Name</th>
+                    <th>City</th>
+                    <th>Country</th>
+                    <th>Stars</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var hotel in hotels)
+                {
+                    <tr>
+                        <td>@hotel.Id</td>
+                        <td>@hotel.Name</td>
+                        <td>@hotel.City</td>
+                        <td>@hotel.Country</td>
+                        <td>@RenderStars(hotel.StarRating)</td>
+                        <td>
+                            <a href="/hotels/@hotel.Id"
+                               class="btn btn-sm btn-info me-1">View</a>
+                            <a href="/hotels/@hotel.Id/edit"
+                               class="btn btn-sm btn-warning me-1">Edit</a>
+                            <button class="btn btn-sm btn-danger"
+                                    @onclick="() => ConfirmDelete(hotel)">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<!-- Delete confirmation modal -->
+@if (hotelToDelete is not null)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Confirm Delete</h5>
+                </div>
+                <div class="modal-body">
+                    <p>
+                        Are you sure you want to delete
+                        <strong>@hotelToDelete.Name</strong>?
+                    </p>
+                    <p class="text-muted small">
+                        This will also delete all rooms associated with this hotel.
+                    </p>
+                    @if (errorMessage is not null)
+                    {
+                        <div class="alert alert-danger">@errorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary"
+                            @onclick="CancelDelete">
+                        Cancel
+                    </button>
+                    <button class="btn btn-danger"
+                            @onclick="HandleDelete">
+                        Yes, Delete
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<HotelDto>? hotels;
+    private string searchCity = string.Empty;
+    private bool isLoading = true;
+    private HotelDto? hotelToDelete;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadHotels();
+    }
+
+    private async Task LoadHotels()
+    {
+        isLoading = true;
+        hotels = await Sender.Send(new GetAllHotelsQuery());
+        isLoading = false;
+    }
+
+    private async Task HandleSearch()
+    {
+        if (string.IsNullOrWhiteSpace(searchCity))
+        {
+            await LoadHotels();
+            return;
+        }
+
+        isLoading = true;
+        hotels = await Sender.Send(
+            new GetHotelsByCityQuery { City = searchCity });
+        isLoading = false;
+    }
+
+    private async Task ClearSearch()
+    {
+        searchCity = string.Empty;
+        await LoadHotels();
+    }
+
+    private void ConfirmDelete(HotelDto hotel)
+    {
+        hotelToDelete = hotel;
+        errorMessage = null;
+    }
+
+    private void CancelDelete()
+    {
+        hotelToDelete = null;
+        errorMessage = null;
+    }
+
+    private async Task HandleDelete()
+    {
+        if (hotelToDelete is null) return;
+
+        try
+        {
+            await Sender.Send(new DeleteHotelCommand { Id = hotelToDelete.Id });
+            hotelToDelete = null;
+            await LoadHotels();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private string RenderStars(int count)
+    {
+        return string.Concat(Enumerable.Repeat("⭐", count));
+    }
+}

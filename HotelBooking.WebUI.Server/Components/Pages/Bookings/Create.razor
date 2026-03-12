@@ -1,0 +1,298 @@
+﻿@page "/bookings/create"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Bookings.Commands.CreateBooking
+@using HotelBooking.Application.Features.Customers.Queries.GetCustomerById
+@using HotelBooking.Application.Features.Hotels.Queries.GetAllHotels
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>New Booking</h2>
+        <a href="/bookings" class="btn btn-secondary">Back to List</a>
+    </div>
+
+    @if (errorMessage is not null)
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+
+            <!-- Step 1: Customer -->
+            <h5 class="mb-3">Step 1 — Customer</h5>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Customer ID</label>
+                <div class="input-group">
+                    <input type="number" class="form-control"
+                           @bind="customerId"
+                           placeholder="Enter customer ID" />
+                    <button class="btn btn-outline-primary"
+                            @onclick="LookupCustomer">
+                        Lookup
+                    </button>
+                </div>
+                @if (selectedCustomer is not null)
+                {
+                    <div class="alert alert-success mt-2 mb-0 py-2">
+                        ✅ @selectedCustomer.FirstName @selectedCustomer.LastName
+                        (@selectedCustomer.Email)
+                    </div>
+                }
+            </div>
+
+            <hr />
+
+            <!-- Step 2: Hotel + Dates -->
+            <h5 class="mb-3">Step 2 — Hotel & Dates</h5>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Hotel</label>
+                <select class="form-select" @bind="selectedHotelId">
+                    <option value="0">-- Select a hotel --</option>
+                    @if (hotels is not null)
+                    {
+                        @foreach (var hotel in hotels)
+                        {
+                            <option value="@hotel.Id">
+                                @hotel.Name — @hotel.City (@RenderStars(hotel.StarRating))
+                            </option>
+                        }
+                    }
+                </select>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Check In Date</label>
+                    <input type="date" class="form-control" @bind="checkIn" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Check Out Date</label>
+                    <input type="date" class="form-control" @bind="checkOut" />
+                </div>
+            </div>
+            <button class="btn btn-outline-primary mb-3"
+                    @onclick="SearchAvailableRooms"
+                    disabled="@(selectedHotelId == 0)">
+                🔍 Search Available Rooms
+            </button>
+
+            <hr />
+
+            <!-- Step 3: Room -->
+            <h5 class="mb-3">Step 3 — Select Room</h5>
+            @if (availableRooms is null)
+            {
+                <div class="alert alert-info">
+                    Select a hotel and dates then click Search.
+                </div>
+            }
+            else if (availableRooms.Count == 0)
+            {
+                <div class="alert alert-warning">
+                    No rooms available for the selected dates.
+                </div>
+            }
+            else
+            {
+                <table class="table table-hover table-bordered">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Room No.</th>
+                            <th>Type</th>
+                            <th>Capacity</th>
+                            <th>Price/Night</th>
+                            <th>Select</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var room in availableRooms)
+                        {
+                            <tr class="@(selectedRoomId == room.Id ? "table-primary" : "")">
+                                <td>@room.RoomNumber</td>
+                                <td>@room.RoomType</td>
+                                <td>@room.Capacity</td>
+                                <td>€@room.PricePerNight.ToString("0.00")</td>
+                                <td>
+                                    <button class="btn btn-sm @(selectedRoomId == room.Id ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => SelectRoom(room)">
+                                        @(selectedRoomId == room.Id ? "✅ Selected" : "Select")
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+
+            <!-- Summary -->
+            @if (selectedRoomId > 0 && selectedCustomer is not null)
+            {
+                <hr />
+                <h5 class="mb-3">Summary</h5>
+                <div class="alert alert-light border">
+                    <div class="row mb-1">
+                        <div class="col-4 fw-bold">Customer</div>
+                        <div class="col-8">
+                            @selectedCustomer.FirstName @selectedCustomer.LastName
+                        </div>
+                    </div>
+                    <div class="row mb-1">
+                        <div class="col-4 fw-bold">Room</div>
+                        <div class="col-8">@selectedRoom?.RoomNumber (@selectedRoom?.RoomType)</div>
+                    </div>
+                    <div class="row mb-1">
+                        <div class="col-4 fw-bold">Dates</div>
+                        <div class="col-8">
+                            @checkIn.ToString("dd/MM/yyyy") →
+                            @checkOut.ToString("dd/MM/yyyy")
+                            (@nights nights)
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-4 fw-bold">Total Price</div>
+                        <div class="col-8 fw-bold text-success fs-5">
+                            €@((nights * (selectedRoom?.PricePerNight ?? 0)).ToString("0.00"))
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <div class="d-flex gap-2 mt-4">
+                <button class="btn btn-primary"
+                        @onclick="HandleSubmit"
+                        disabled="@(isSubmitting || selectedRoomId == 0 || selectedCustomer is null)">
+                    @if (isSubmitting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    Confirm Booking
+                </button>
+                <a href="/bookings" class="btn btn-secondary">Cancel</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private int customerId;
+    private int selectedHotelId;
+    private int selectedRoomId;
+    private DateTime checkIn = DateTime.Today;
+    private DateTime checkOut = DateTime.Today.AddDays(1);
+
+    private CustomerDto? selectedCustomer;
+    private HotelRoomDto? selectedRoom;
+    private IReadOnlyList<HotelDto>? hotels;
+    private IReadOnlyList<HotelRoomDto>? availableRooms;
+
+    private bool isSubmitting = false;
+    private string? errorMessage;
+
+    private int nights => (checkOut - checkIn).Days;
+
+    protected override async Task OnInitializedAsync()
+    {
+        hotels = await Sender.Send(new GetAllHotelsQuery());
+    }
+
+    private async Task LookupCustomer()
+    {
+        errorMessage = null;
+        selectedCustomer = null;
+
+        try
+        {
+            selectedCustomer = await Sender.Send(
+                new GetCustomerByIdQuery { CustomerId = customerId });
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task SearchAvailableRooms()
+    {
+        errorMessage = null;
+        availableRooms = null;
+        selectedRoomId = 0;
+        selectedRoom = null;
+
+        if (checkIn >= checkOut)
+        {
+            errorMessage = "Check-out date must be after check-in date.";
+            return;
+        }
+
+        try
+        {
+            availableRooms = await Sender.Send(new GetAvailableRoomsQuery
+            {
+                HotelId = selectedHotelId,
+                CheckInDate = DateOnly.FromDateTime(checkIn),
+                CheckOutDate = DateOnly.FromDateTime(checkOut)
+            });
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void SelectRoom(HotelRoomDto room)
+    {
+        selectedRoomId = room.Id;
+        selectedRoom = room;
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+
+        if (selectedCustomer is null)
+        {
+            errorMessage = "Please look up a customer first.";
+            return;
+        }
+
+        if (selectedRoomId == 0)
+        {
+            errorMessage = "Please select a room.";
+            return;
+        }
+
+        if (checkIn >= checkOut)
+        {
+            errorMessage = "Check-out date must be after check-in date.";
+            return;
+        }
+
+        try
+        {
+            isSubmitting = true;
+
+            var result = await Sender.Send(new CreateBookingCommand
+            {
+                CustomerId = selectedCustomer.Id,
+                HotelId = selectedHotelId,
+                RoomId = selectedRoomId,
+                CheckInDate = DateOnly.FromDateTime(checkIn),
+                CheckOutDate = DateOnly.FromDateTime(checkOut)
+            });
+
+            Nav.NavigateTo($"/bookings/{result.Id}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+
+    private string RenderStars(int count) =>
+        string.Concat(Enumerable.Repeat("⭐", count));
+}

@@ -1,0 +1,179 @@
+﻿@page "/customers"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Customers.Queries.GetAllCustomers
+@using HotelBooking.Application.Features.Customers.Queries.SearchCustomers
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Customers</h2>
+        <a href="/customers/create" class="btn btn-primary">+ New Customer</a>
+    </div>
+
+    <!-- Search -->
+    <div class="input-group mb-4">
+        <input type="text"
+               class="form-control"
+               placeholder="Search by name or email..."
+               @bind="searchTerm"
+               @bind:event="oninput"
+               @onkeyup="HandleSearch" />
+        <button class="btn btn-outline-secondary" @onclick="ClearSearch">Clear</button>
+    </div>
+
+    <!-- Table -->
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Loading customers...</p>
+        </div>
+    }
+    else if (customers is not null && customers.Count == 0)
+    {
+        <div class="alert alert-info">No customers found.</div>
+    }
+    else if (customers is not null)
+    {
+        <table class="table table-hover table-bordered">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>First Name</th>
+                    <th>Last Name</th>
+                    <th>Email</th>
+                    <th>Phone</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var customer in customers)
+                {
+                    <tr>
+                        <td>@customer.Id</td>
+                        <td>@customer.FirstName</td>
+                        <td>@customer.LastName</td>
+                        <td>@customer.Email</td>
+                        <td>@customer.Phone</td>
+                        <td>
+                            <a href="/customers/@customer.Id"
+                               class="btn btn-sm btn-info me-1">View</a>
+                            <a href="/customers/@customer.Id/edit"
+                               class="btn btn-sm btn-warning me-1">Edit</a>
+                            <button class="btn btn-sm btn-danger"
+                                    @onclick="() => ConfirmDelete(customer)">
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<!-- Delete confirmation modal -->
+@if (customerToDelete is not null)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Confirm Delete</h5>
+                </div>
+                <div class="modal-body">
+                    <p>
+                        Are you sure you want to delete
+                        <strong>@customerToDelete.FirstName @customerToDelete.LastName</strong>?
+                    </p>
+                    @if (errorMessage is not null)
+                    {
+                        <div class="alert alert-danger">@errorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary"
+                            @onclick="CancelDelete">
+                        Cancel
+                    </button>
+                    <button class="btn btn-danger"
+                            @onclick="HandleDelete">
+                        Yes, Delete
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<CustomerDto>? customers;
+    private string searchTerm = string.Empty;
+    private bool isLoading = true;
+    private CustomerDto? customerToDelete;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCustomers();
+    }
+
+    private async Task LoadCustomers()
+    {
+        isLoading = true;
+        customers = await Sender.Send(new GetAllCustomersQuery());
+        isLoading = false;
+    }
+
+    private async Task HandleSearch()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            await LoadCustomers();
+            return;
+        }
+
+        isLoading = true;
+        customers = await Sender.Send(new SearchCustomersQuery { Term = searchTerm });
+        isLoading = false;
+    }
+
+    private async Task ClearSearch()
+    {
+        searchTerm = string.Empty;
+        await LoadCustomers();
+    }
+
+    private void ConfirmDelete(CustomerDto customer)
+    {
+        customerToDelete = customer;
+        errorMessage = null;
+    }
+
+    private void CancelDelete()
+    {
+        customerToDelete = null;
+        errorMessage = null;
+    }
+
+    private async Task HandleDelete()
+    {
+        if (customerToDelete is null) return;
+
+        try
+        {
+            await Sender.Send(new HotelBooking.Application.Features.Customers
+                .Commands.DeleteCustomer.DeleteCustomerCommand
+            { Id = customerToDelete.Id });
+
+            customerToDelete = null;
+            await LoadCustomers();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}

@@ -1,0 +1,159 @@
+﻿@page "/hotels/{HotelId:int}/rooms/{RoomId:int}/edit"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.HotelRooms.Queries.GetRoomsByHotel
+@using HotelBooking.Domain.Enums
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Edit Room</h2>
+        <a href="/hotels/@HotelId" class="btn btn-secondary">Back to Hotel</a>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow-sm">
+            <div class="card-body">
+                @if (errorMessage is not null)
+                {
+                    <div class="alert alert-danger">@errorMessage</div>
+                }
+                @if (successMessage is not null)
+                {
+                    <div class="alert alert-success">@successMessage</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Room Number</label>
+                    <input type="text" class="form-control"
+                           value="@roomNumber" disabled />
+                    <small class="text-muted">Room number cannot be changed.</small>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Room Type</label>
+                    <select class="form-select" @bind="roomType">
+                        <option value="@RoomType.Single">Single</option>
+                        <option value="@RoomType.Double">Double</option>
+                        <option value="@RoomType.Suite">Suite</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Capacity (persons)</label>
+                    <input type="number" class="form-control"
+                           @bind="capacity" min="1" max="10" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-bold">Price per Night (€)</label>
+                    <input type="number" class="form-control"
+                           @bind="pricePerNight" min="0" step="0.01" />
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button class="btn btn-warning"
+                            @onclick="HandleSubmit"
+                            disabled="@isSubmitting">
+                        @if (isSubmitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1"></span>
+                        }
+                        Save Changes
+                    </button>
+                    <a href="/hotels/@HotelId" class="btn btn-secondary">Cancel</a>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int HotelId { get; set; }
+    [Parameter] public int RoomId { get; set; }
+
+    private string roomNumber = string.Empty;
+    private RoomType roomType = RoomType.Single;
+    private int capacity = 1;
+    private decimal pricePerNight = 0;
+    private bool isLoading = true;
+    private bool isSubmitting = false;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var rooms = await Sender.Send(
+                new GetRoomsByHotelQuery { HotelId = HotelId });
+
+            var room = rooms.FirstOrDefault(r => r.Id == RoomId);
+
+            if (room is null)
+            {
+                errorMessage = $"Room with ID {RoomId} not found.";
+                return;
+            }
+
+            roomNumber = room.RoomNumber;
+            roomType = room.RoomType;
+            capacity = room.Capacity;
+            pricePerNight = room.PricePerNight;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+        successMessage = null;
+
+        if (capacity < 1)
+        {
+            errorMessage = "Capacity must be at least 1.";
+            return;
+        }
+
+        if (pricePerNight <= 0)
+        {
+            errorMessage = "Price must be greater than 0.";
+            return;
+        }
+
+        try
+        {
+            isSubmitting = true;
+
+            await Sender.Send(new UpdateHotelRoomCommand
+            {
+                Id = RoomId,
+                RoomType = roomType,
+                Capacity = capacity,
+                PricePerNight = pricePerNight
+            });
+
+            Nav.NavigateTo($"/hotels/{HotelId}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

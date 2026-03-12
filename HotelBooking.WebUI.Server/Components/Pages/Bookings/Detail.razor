@@ -1,0 +1,183 @@
+﻿@page "/bookings/{Id:int}"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Bookings.Commands.CancelBooking
+@using HotelBooking.Application.Features.Bookings.Queries.GetBookingById
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (errorMessage is not null)
+    {
+        <div class="alert alert-danger">@errorMessage</div>
+    }
+    else if (booking is not null)
+    {
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2>Booking #@booking.Id</h2>
+            <div>
+                @if (booking.Status == BookingStatus.Confirmed)
+                {
+                    <button class="btn btn-danger me-2"
+                            @onclick="ConfirmCancel">
+                        Cancel Booking
+                    </button>
+                }
+                <a href="/bookings" class="btn btn-secondary">Back to List</a>
+            </div>
+        </div>
+
+        <!-- Status banner -->
+        <div class="alert @StatusAlertClass mb-4">
+            <strong>Status:</strong> @booking.Status
+        </div>
+
+        <div class="row">
+            <!-- Booking info -->
+            <div class="col-md-6 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">📋 Booking Info</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Check In</div>
+                            <div class="col-7">@booking.CheckInDate.ToString("dd/MM/yyyy")</div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Check Out</div>
+                            <div class="col-7">@booking.CheckOutDate.ToString("dd/MM/yyyy")</div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Nights</div>
+                            <div class="col-7">@booking.Nights</div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Total Price</div>
+                            <div class="col-7 fw-bold text-success">
+                                €@booking.TotalPrice.ToString("0.00")
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Customer + Room info -->
+            <div class="col-md-6 mb-4">
+                <div class="card shadow-sm h-100">
+                    <div class="card-header bg-dark text-white">
+                        <h5 class="mb-0">👤 Customer & Room</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Customer</div>
+                            <div class="col-7">@booking.CustomerFullName</div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Hotel</div>
+                            <div class="col-7">@booking.HotelName</div>
+                        </div>
+                        <div class="row mb-2">
+                            <div class="col-5 fw-bold">Room</div>
+                            <div class="col-7">@booking.RoomNumber</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Cancel modal -->
+@if (showCancelModal)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Cancel Booking</h5>
+                </div>
+                <div class="modal-body">
+                    <p>Are you sure you want to cancel this booking?</p>
+                    @if (errorMessage is not null)
+                    {
+                        <div class="alert alert-danger">@errorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary"
+                            @onclick="() => showCancelModal = false">
+                        Close
+                    </button>
+                    <button class="btn btn-danger"
+                            @onclick="HandleCancel">
+                        Yes, Cancel
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private BookingDto? booking;
+    private bool isLoading = true;
+    private bool showCancelModal = false;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBooking();
+    }
+
+    private async Task LoadBooking()
+    {
+        try
+        {
+            booking = await Sender.Send(new GetBookingByIdQuery { BookingId = Id });
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ConfirmCancel()
+    {
+        showCancelModal = true;
+        errorMessage = null;
+    }
+
+    private async Task HandleCancel()
+    {
+        try
+        {
+            await Sender.Send(new CancelBookingCommand { BookingId = Id });
+            showCancelModal = false;
+            await LoadBooking();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private string StatusAlertClass => booking?.Status switch
+    {
+        BookingStatus.Confirmed => "alert-success",
+        BookingStatus.Pending => "alert-warning",
+        BookingStatus.Cancelled => "alert-danger",
+        _ => "alert-secondary"
+    };
+}

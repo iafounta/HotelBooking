@@ -1,0 +1,119 @@
+﻿@page "/hotels/create"
+@using HotelBooking.Application.Features.Hotels.Commands.CreateHotel
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>New Hotel</h2>
+        <a href="/hotels" class="btn btn-secondary">Back to List</a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (errorMessage is not null)
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Name</label>
+                <input type="text" class="form-control"
+                       @bind="command.Name"
+                       placeholder="Enter hotel name" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Address</label>
+                <input type="text" class="form-control"
+                       @bind="command.Address"
+                       placeholder="Enter address" />
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">City</label>
+                    <input type="text" class="form-control"
+                           @bind="command.City"
+                           placeholder="Enter city" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Country</label>
+                    <input type="text" class="form-control"
+                           @bind="command.Country"
+                           placeholder="Enter country" />
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Phone</label>
+                    <input type="text" class="form-control"
+                           @bind="command.Phone"
+                           placeholder="Enter phone" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Email</label>
+                    <input type="email" class="form-control"
+                           @bind="command.Email"
+                           placeholder="Enter email" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Star Rating</label>
+                <select class="form-select" @bind="command.StarRating">
+                    <option value="1">⭐ 1 Star</option>
+                    <option value="2">⭐⭐ 2 Stars</option>
+                    <option value="3">⭐⭐⭐ 3 Stars</option>
+                    <option value="4">⭐⭐⭐⭐ 4 Stars</option>
+                    <option value="5">⭐⭐⭐⭐⭐ 5 Stars</option>
+                </select>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button class="btn btn-primary"
+                        @onclick="HandleSubmit"
+                        disabled="@isSubmitting">
+                    @if (isSubmitting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    Create Hotel
+                </button>
+                <a href="/hotels" class="btn btn-secondary">Cancel</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private CreateHotelCommand command = new() { StarRating = 3 };
+    private bool isSubmitting = false;
+    private string? errorMessage;
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(command.Name) ||
+            string.IsNullOrWhiteSpace(command.City) ||
+            string.IsNullOrWhiteSpace(command.Country))
+        {
+            errorMessage = "Name, city and country are required.";
+            return;
+        }
+
+        try
+        {
+            isSubmitting = true;
+            var result = await Sender.Send(command);
+            Nav.NavigateTo($"/hotels/{result.Id}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}

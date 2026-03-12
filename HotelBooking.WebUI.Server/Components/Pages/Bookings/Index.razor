@@ -1,0 +1,197 @@
+﻿@page "/bookings"
+@using HotelBooking.Application.DTOs
+@using HotelBooking.Application.Features.Bookings.Commands.CancelBooking
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>📋 Bookings</h2>
+        <a href="/bookings/create" class="btn btn-primary">+ New Booking</a>
+    </div>
+
+    <!-- Status filter -->
+    <div class="d-flex gap-2 mb-4">
+        <button class="btn @(statusFilter == null ? "btn-dark" : "btn-outline-dark")"
+                @onclick="() => FilterByStatus(null)">
+            All
+        </button>
+        <button class="btn @(statusFilter == BookingStatus.Pending ? "btn-warning" : "btn-outline-warning")"
+                @onclick="() => FilterByStatus(BookingStatus.Pending)">
+            Pending
+        </button>
+        <button class="btn @(statusFilter == BookingStatus.Confirmed ? "btn-success" : "btn-outline-success")"
+                @onclick="() => FilterByStatus(BookingStatus.Confirmed)">
+            Confirmed
+        </button>
+        <button class="btn @(statusFilter == BookingStatus.Cancelled ? "btn-danger" : "btn-outline-danger")"
+                @onclick="() => FilterByStatus(BookingStatus.Cancelled)">
+            Cancelled
+        </button>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center mt-5">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2">Loading bookings...</p>
+        </div>
+    }
+    else if (filteredBookings is not null && filteredBookings.Count == 0)
+    {
+        <div class="alert alert-info">No bookings found.</div>
+    }
+    else if (filteredBookings is not null)
+    {
+        <table class="table table-hover table-bordered">
+            <thead class="table-dark">
+                <tr>
+                    <th>#</th>
+                    <th>Customer</th>
+                    <th>Hotel</th>
+                    <th>Room</th>
+                    <th>Check In</th>
+                    <th>Check Out</th>
+                    <th>Nights</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var booking in filteredBookings)
+                {
+                    <tr>
+                        <td>@booking.Id</td>
+                        <td>@booking.CustomerFullName</td>
+                        <td>@booking.HotelName</td>
+                        <td>@booking.RoomNumber</td>
+                        <td>@booking.CheckInDate.ToString("dd/MM/yyyy")</td>
+                        <td>@booking.CheckOutDate.ToString("dd/MM/yyyy")</td>
+                        <td>@booking.Nights</td>
+                        <td>€@booking.TotalPrice.ToString("0.00")</td>
+                        <td>@RenderStatus(booking.Status)</td>
+                        <td>
+                            <a href="/bookings/@booking.Id"
+                               class="btn btn-sm btn-info me-1">View</a>
+                            @if (booking.Status == BookingStatus.Confirmed)
+                            {
+                                <button class="btn btn-sm btn-danger"
+                                        @onclick="() => ConfirmCancel(booking)">
+                                    Cancel
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</div>
+
+<!-- Cancel confirmation modal -->
+@if (bookingToCancel is not null)
+{
+    <div class="modal fade show d-block" style="background:rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Cancel Booking</h5>
+                </div>
+                <div class="modal-body">
+                    <p>
+                        Are you sure you want to cancel booking
+                        <strong>#@bookingToCancel.Id</strong> for
+                        <strong>@bookingToCancel.CustomerFullName</strong>?
+                    </p>
+                    @if (errorMessage is not null)
+                    {
+                        <div class="alert alert-danger">@errorMessage</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary"
+                            @onclick="() => bookingToCancel = null">
+                        Close
+                    </button>
+                    <button class="btn btn-danger"
+                            @onclick="HandleCancel">
+                        Yes, Cancel Booking
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<BookingDto>? allBookings;
+    private IReadOnlyList<BookingDto>? filteredBookings;
+    private BookingStatus? statusFilter;
+    private bool isLoading = true;
+    private BookingDto? bookingToCancel;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBookings();
+    }
+
+    private async Task LoadBookings()
+    {
+        isLoading = true;
+        allBookings = await Sender.Send(new GetAllBookingsQuery());
+        filteredBookings = allBookings;
+        ApplyFilter();
+        isLoading = false;
+    }
+
+    private void FilterByStatus(BookingStatus? status)
+    {
+        statusFilter = status;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        filteredBookings = statusFilter is null
+            ? allBookings
+            : allBookings?.Where(b => b.Status == statusFilter).ToList();
+    }
+
+    private void ConfirmCancel(BookingDto booking)
+    {
+        bookingToCancel = booking;
+        errorMessage = null;
+    }
+
+    private async Task HandleCancel()
+    {
+        if (bookingToCancel is null) return;
+
+        try
+        {
+            await Sender.Send(new CancelBookingCommand
+            { BookingId = bookingToCancel.Id });
+
+            bookingToCancel = null;
+            await LoadBookings();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private MarkupString RenderStatus(BookingStatus status)
+    {
+        var badge = status switch
+        {
+            BookingStatus.Confirmed => "<span class='badge bg-success'>Confirmed</span>",
+            BookingStatus.Pending => "<span class='badge bg-warning text-dark'>Pending</span>",
+            BookingStatus.Cancelled => "<span class='badge bg-danger'>Cancelled</span>",
+            _ => "<span class='badge bg-secondary'>Unknown</span>"
+        };
+        return new MarkupString(badge);
+    }
+}

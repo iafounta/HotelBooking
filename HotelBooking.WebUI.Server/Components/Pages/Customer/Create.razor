@@ -1,0 +1,101 @@
+﻿@page "/customers/create"
+@using HotelBooking.Application.Features.Customers.Commands.CreateCustomer
+@using MediatR
+@inject ISender Sender
+@inject NavigationManager Nav
+
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>New Customer</h2>
+        <a href="/customers" class="btn btn-secondary">Back to List</a>
+    </div>
+
+    <div class="card shadow-sm">
+        <div class="card-body">
+            @if (errorMessage is not null)
+            {
+                <div class="alert alert-danger">@errorMessage</div>
+            }
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">First Name</label>
+                <input type="text" class="form-control"
+                       @bind="command.FirstName"
+                       placeholder="Enter first name" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Last Name</label>
+                <input type="text" class="form-control"
+                       @bind="command.LastName"
+                       placeholder="Enter last name" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Email</label>
+                <input type="email" class="form-control"
+                       @bind="command.Email"
+                       placeholder="Enter email" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Phone</label>
+                <input type="text" class="form-control"
+                       @bind="command.Phone"
+                       placeholder="Enter phone number" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Date of Birth</label>
+                <input type="date" class="form-control"
+                       @bind="dateOfBirth" />
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button class="btn btn-primary"
+                        @onclick="HandleSubmit"
+                        disabled="@isSubmitting">
+                    @if (isSubmitting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1"></span>
+                    }
+                    Create Customer
+                </button>
+                <a href="/customers" class="btn btn-secondary">Cancel</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private CreateCustomerCommand command = new();
+    private DateTime dateOfBirth = DateTime.Today.AddYears(-30);
+    private bool isSubmitting = false;
+    private string? errorMessage;
+
+    private async Task HandleSubmit()
+    {
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(command.FirstName) ||
+            string.IsNullOrWhiteSpace(command.LastName) ||
+            string.IsNullOrWhiteSpace(command.Email))
+        {
+            errorMessage = "First name, last name and email are required.";
+            return;
+        }
+
+        try
+        {
+            isSubmitting = true;
+            command.DateOfBirth = DateOnly.FromDateTime(dateOfBirth);
+
+            var result = await Sender.Send(command);
+            Nav.NavigateTo($"/customers/{result.Id}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmitting = false;
+        }
+    }
+}
